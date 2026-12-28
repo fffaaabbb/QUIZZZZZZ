@@ -52,7 +52,7 @@ input:focus { outline: none; border-color: var(--teal); box-shadow: 0 0 8px rgba
 .btn.hot > span { min-height: 62px; font-size: 27px; animation: hot 1.5s ease-in-out infinite; }
 @keyframes hot { 50% { box-shadow: 0 1px 0 #0a8f92, 0 3px 0 #08777c, 0 6px 0 #065a62, 0 0 30px rgba(0,255,240,.95), inset 0 0 24px rgba(0,255,240,.5); } }
 button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; border-radius: 14px; }
-#net { min-height: 0; margin: 2px 0; font-size: 15px; color: #ffe0a0; }
+#net { position: fixed; z-index: 6; top: calc(6px + env(safe-area-inset-top)); left: 0; right: 0; margin: 0; font-size: 15px; color: #ffe0a0; pointer-events: none; }
 #err { margin: 0; color: #ffb3c0; }
 
 /* lobby */
@@ -117,11 +117,11 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; border-radi
 </head>
 <body>
 <div id="sky"></div><canvas id="stars"></canvas><canvas id="sparks"></canvas>
+<p id="net"></p>
 <main>
 <section id="s-home">
   <canvas id="beerus" width="330" height="455" aria-hidden="true"></canvas>
   <h1 id="title">Quiz</h1>
-  <p id="net"></p>
   <div class="box narrow">
     <label for="name">Your name</label>
     <div class="row"><input id="name" maxlength="16" autocomplete="off"><button class="btn small dim" id="dice" aria-label="Another fun name"><span>&#127922;</span></button></div>
@@ -2555,29 +2555,31 @@ const fx = (() => {
 const mid = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
 const move = (el, frames, opt) => calm || !el.animate ? null : el.animate(frames, { fill: "backwards", ...opt });
 
-// Small magic bells, made by the phone itself (nothing to download)
-let audio = null, out = null;
-function bells(list, vol = .2, soft = false) { // list of [frequency, start, length]
+// Muffled interface sounds (HUD), made by the phone itself (nothing to download)
+let audio = null, out = null, hiss = null;
+function hud(list, vol = .3) { // list of { f: from Hz, to: Hz, at, len, v: level, w: wave, cut: filter Hz } or { click: Hz, at, v }
   try {
     if (!audio) {
-      audio = new (window.AudioContext || window.webkitAudioContext)(); out = audio.createGain(); const lim = audio.createDynamicsCompressor(), echo = audio.createDelay(), back = audio.createGain();
-      echo.delayTime.value = .13; back.gain.value = .26; out.connect(lim); out.connect(echo); echo.connect(back); back.connect(echo); back.connect(lim); lim.connect(audio.destination);
+      audio = new (window.AudioContext || window.webkitAudioContext)(); out = audio.createGain(); const dull = audio.createBiquadFilter(), lim = audio.createDynamicsCompressor();
+      dull.type = "lowpass"; dull.frequency.value = 1500; dull.Q.value = .4; out.connect(dull); dull.connect(lim); lim.connect(audio.destination);
+      hiss = audio.createBuffer(1, audio.sampleRate * .05, audio.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
     if (audio.state !== "running") audio.resume();
-    for (const [f, at, len] of list) for (const [m, v, l] of soft ? [[1, 1, 1], [2, .3, .6]] : [[1, 1, 1], [2.76, .32, .45], [5.4, .13, .2]]) {
-      const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + .01 + at; o.type = soft ? "triangle" : "sine"; o.frequency.value = f * m;
-      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol * v, t + .008); g.gain.exponentialRampToValueAtTime(.0001, t + len * l);
-      o.connect(g); g.connect(out); o.start(t); o.stop(t + len * l + .03);
+    for (const n of list) {
+      const t = audio.currentTime + .01 + (n.at || 0), g = audio.createGain(), q = audio.createBiquadFilter(), len = n.click ? .035 : n.len, v = vol * (n.v || 1); let s;
+      if (n.click) { s = audio.createBufferSource(); s.buffer = hiss; q.type = "bandpass"; q.frequency.value = n.click; q.Q.value = 1.4; }
+      else { s = audio.createOscillator(); s.type = n.w || "triangle"; s.frequency.setValueAtTime(n.f, t); s.frequency.exponentialRampToValueAtTime(n.to || n.f, t + len * .7); q.type = "lowpass"; q.Q.value = 3; q.frequency.setValueAtTime(n.cut || 900, t); q.frequency.exponentialRampToValueAtTime(260, t + len); }
+      g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + (n.click ? .002 : .012)); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+      s.connect(q); q.connect(g); g.connect(out); s.start(t); s.stop(t + len + .02);
     }
   } catch {}
 }
-const run = (notes, step, len) => notes.map((f, i) => [f, i * step, len]);
 const sound = {
-  tap: () => bells([[880, 0, .16], [1320, .045, .2]], .13),
-  pick: () => bells(run([1047, 1319, 1568, 2093, 2637], .045, .42), .14),
-  yes: () => bells([...run([784, 988, 1175, 1568], .1, .7), [1976, .42, 1.1], [2349, .5, 1.1], [3136, .58, 1.2]], .2),
-  no: () => bells([[523, 0, .3], [494, .17, .3], [440, .34, .75]], .2, true),
-  go: () => bells(run([523, 659, 784, 1047, 1319, 1568, 2093], .055, .7), .17),
+  tap: () => hud([{ click: 700, v: .5 }, { f: 330, to: 250, len: .09 }], .2),
+  pick: () => hud([{ click: 800, v: .5 }, { f: 262, len: .1 }, { f: 392, at: .075, len: .17 }, { f: 131, at: .075, len: .2, v: .6, w: "sine" }], .16),
+  yes: () => hud([{ f: 262, len: .13 }, { f: 330, at: .1, len: .13 }, { f: 494, at: .2, len: .42 }, { f: 330, at: .2, len: .42, v: .5 }, { f: 165, at: .2, len: .4, v: .7, w: "sine" }], .16),
+  no: () => hud([{ f: 220, to: 196, len: .14, w: "sawtooth", cut: 520 }, { f: 175, to: 139, at: .16, len: .34, w: "sawtooth", cut: 460 }], .2),
+  go: () => hud([{ f: 110, to: 330, len: .5, w: "sawtooth", cut: 700, v: .7 }, { f: 392, at: .36, len: .4 }, { f: 262, at: .36, len: .45, v: .6 }], .16),
 };
 const buzz = v => { try { navigator.vibrate && navigator.vibrate(v); } catch {} };
 
@@ -2641,7 +2643,12 @@ const socket = io(SERVER, { transports: ["websocket", "polling"], reconnectionDe
 socket.on("connect", () => { net(); if (me) enter(); });
 socket.on("disconnect", net);
 socket.on("connect_error", net);
-function net() { $("net").textContent = socket.connected ? "" : "Connecting to the scores... (up to a minute)"; }
+// Only said when the connection is really slow; it floats, so nothing on the page moves
+let slow = 0;
+function net() {
+  if (socket.connected) { clearTimeout(slow); slow = 0; $("net").textContent = ""; }
+  else if (!slow) slow = setTimeout(() => { $("net").textContent = "Connecting to the scores..."; }, 5000);
+}
 function enter() { socket.emit("joinGame", { gameId: room(), playerName: rowName() }); sendScore(); if (me.host && clock) sendClock(); }
 function sendScore() {
   mine();
