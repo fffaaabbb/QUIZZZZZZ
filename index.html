@@ -33,7 +33,7 @@ p { margin: 6px 0; text-align: center; text-shadow: 0 1px 3px #000; }
 .narrow { max-width: 440px; margin-left: auto; margin-right: auto; }
 #s-home.on { display: flex; flex-direction: column; justify-content: center; min-height: calc(100vh - 24px); min-height: calc(100dvh - 24px); }
 #s-home .box { width: 100%; text-align: center; } #name { text-align: center; }
-#beerus { display: block; height: clamp(150px, 37vh, 330px); aspect-ratio: 330 / 455; margin: 0 auto 2px; cursor: pointer; opacity: 0; transition: opacity .5s; filter: drop-shadow(0 0 16px rgba(0,255,240,.4)); }
+#beerus { display: block; height: clamp(150px, 36vh, 330px); aspect-ratio: 375 / 366; max-width: 96%; margin: 0 auto 2px; cursor: pointer; opacity: 0; transition: opacity .5s; filter: drop-shadow(0 0 16px rgba(0,255,240,.4)); }
 #beerus.in { opacity: 1; }
 label { display: block; margin: 0 0 4px; }
 .row { display: flex; gap: 8px; align-items: stretch; }
@@ -120,7 +120,7 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; border-radi
 <p id="net"></p>
 <main>
 <section id="s-home">
-  <canvas id="beerus" width="330" height="455" aria-hidden="true"></canvas>
+  <canvas id="beerus" width="375" height="366" aria-hidden="true"></canvas>
   <h1 id="title">Quiz</h1>
   <div class="box narrow">
     <label for="name">Your name</label>
@@ -2587,25 +2587,25 @@ document.addEventListener("click", e => {
   el.id === "start" ? sound.go() : sound.tap(); el.classList.add("lit"); setTimeout(() => el.classList.remove("lit"), 520);
 }, true);
 
-// Beerus: 12 frames of the video in one small picture; the breathing, the head and the tail are moved live. Tap for a big smile.
+// Beerus: 16 frames of the video in one small picture; the breathing, the head and the tail are moved live. Tap to make them laugh.
 (() => {
-  const c = $("beerus"), W = 330, H = 455, img = new Image(); let f = 4.5, act = null, nextBlink = 1.6, nextSmile = 5;
-  // act = [[seconds, frame], ...]: frames 0-2 big smile, 3-6 calm, 7-11 eyes closing
-  const blink = t => { act = { t, k: [[0, 6], [.17, 10], [.25, 10], [.45, 6]] }; nextBlink = t + 2.4 + Math.random() * 3.2; };
-  const smile = t => { act = { t, k: [[0, 3], [.16, 0], [1.3, 0], [1.6, 3]] }; nextSmile = t + 8 + Math.random() * 6; nextBlink = Math.max(nextBlink, t + 2.2); };
+  const c = $("beerus"), W = 375, H = 366, img = new Image(); let f = 10, act = null, nextBlink = 2.2, nextSly = 4.5;
+  // act = [[seconds, frame], ...]: frames 0-2 laugh, 4-6 sly eyes, 7-13 sweet smile, 14-15 eyes closing
+  const blink = t => { act = { t, k: [[0, 13], [.12, 15], [.2, 15], [.36, 13]] }; nextBlink = t + 2.6 + Math.random() * 3; };
+  const sly = t => { act = { t, k: [[0, 7], [.22, 5], [1.5, 5.4], [1.75, 7.5]] }; nextSly = t + 7 + Math.random() * 5; nextBlink = Math.max(nextBlink, t + 3); };
+  const laugh = t => { act = { t, k: [[0, 7], [.25, 3], [.38, 0], [.75, 1.5], [1, 0], [1.4, 1], [1.65, 4], [1.9, 7.5]] }; nextSly = t + 6; nextBlink = Math.max(nextBlink, t + 3); };
   img.onload = () => {
-    const gl = c.getContext("webgl", { premultipliedAlpha: true, antialias: false }), still = () => { const d = c.getContext("2d"); if (d) d.drawImage(img, 0, H, W, H, 0, 0, W, H); c.classList.add("in"); };
+    const gl = c.getContext("webgl", { premultipliedAlpha: true, antialias: false }), still = () => { const d = c.getContext("2d"); if (d) d.drawImage(img, 2 * W, 2 * H, W, H, 0, 0, W, H); c.classList.add("in"); };
     if (!gl) return still();
     const pr = gl.createProgram(), sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); gl.attachShader(pr, o); };
     sh(gl.VERTEX_SHADER, "attribute vec2 a;varying vec2 u;void main(){u=vec2(a.x+1.,1.-a.y)*.5;gl_Position=vec4(a,0.,1.);}");
     sh(gl.FRAGMENT_SHADER, `precision highp float;varying vec2 u;uniform sampler2D S;uniform float T,F;
-vec4 at(float n,vec2 p){n=clamp(n,0.,11.);return texture2D(S,(vec2(mod(n,4.),floor(n/4.+.001))+clamp(p,.004,.996))*vec2(.25,1./3.));}
+vec4 at(float n,vec2 p){n=clamp(n,0.,15.);return texture2D(S,(vec2(mod(n,4.),floor(n/4.+.001))+clamp(p,.004,.996))*.25);}
 void main(){
- vec2 p=u;float body=1.-smoothstep(.7,.76,p.x)*smoothstep(.42,.46,p.y);
- float head=smoothstep(.60,.44,p.y)*body;vec2 n=vec2(.47,.52),q=(p-n)*vec2(.725,1.);
- float a=head*(.026*sin(T*.9)+.012*sin(T*2.1+1.));q=mat2(cos(a),-sin(a),sin(a),cos(a))*q;p=n+q/vec2(.725,1.);
- p.y+=(.0055+.0055*sin(T*1.9))*smoothstep(.86,.4,u.y);
- float tail=smoothstep(.70,.77,u.x)*smoothstep(.76,.5,u.y)*smoothstep(.40,.46,u.y);p.x+=tail*.017*sin(T*1.5);
+ vec2 p=u,k=vec2(1.025,1.),n=vec2(.467,.55);float head=smoothstep(.62,.40,p.y);vec2 q=(p-n)*k;
+ float a=head*(.022*sin(T*.8)+.010*sin(T*1.9+1.));q=mat2(cos(a),-sin(a),sin(a),cos(a))*q;p=n+q/k;
+ p.y+=(.0045+.0045*sin(T*1.8))*smoothstep(.86,.4,u.y);
+ float tail=smoothstep(.80,.90,u.x)*smoothstep(.60,.70,u.y);p.x+=tail*.014*sin(T*1.7)*smoothstep(.88,.72,u.y);p.y+=tail*.016*sin(T*1.7+.9);
  gl_FragColor=mix(at(floor(F),p),at(floor(F)+1.,p),fract(F));}`);
     gl.bindAttribLocation(pr, 0, "a"); gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return void c.classList.add("in");
     gl.useProgram(pr); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -2613,17 +2613,17 @@ void main(){
     for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     const T = gl.getUniformLocation(pr, "T"), F = gl.getUniformLocation(pr, "F"); let last = 0, t0 = 0;
     const draw = t => { gl.uniform1f(T, t); gl.uniform1f(F, f); gl.drawArrays(gl.TRIANGLES, 0, 3); };
-    c.onclick = e => { smile(t0); fx.burst(e.clientX, e.clientY, 26, "teal", 360); sound.pick(); move(c, [{ transform: "none" }, { transform: "translateY(-14px) scale(1.05)", offset: .35 }, { transform: "scale(1.03, .96)", offset: .7 }, { transform: "none" }], { duration: 520, easing: "ease-out" }); };
+    c.onclick = e => { laugh(t0); fx.burst(e.clientX, e.clientY, 26, "teal", 360); sound.pick(); move(c, [{ transform: "none" }, { transform: "translateY(-14px) scale(1.05)", offset: .35 }, { transform: "scale(1.03, .96)", offset: .7 }, { transform: "none" }], { duration: 520, easing: "ease-out" }); };
     c.classList.add("in"); if (calm) return draw(0);
     (function loop(ms) {
       requestAnimationFrame(loop); if (screen !== "s-home" && screen !== "" || ms - last < 30) return; last = ms; const t = t0 = ms / 1000;
-      if (!act) { if (t > nextSmile) smile(t); else if (t > nextBlink) blink(t); }
-      let goal = 4.5 + 1.4 * Math.sin(t * .7);
+      if (!act) { if (t > nextSly) sly(t); else if (t > nextBlink) blink(t); }
+      let goal = 10 + 2.8 * Math.sin(t * .6);
       if (act) { const s = t - act.t, k = act.k, i = k.findIndex(x => x[0] > s); if (i < 0) act = null; else goal = k[i - 1][1] + (k[i][1] - k[i - 1][1]) * (s - k[i - 1][0]) / (k[i][0] - k[i - 1][0]); }
       f += (goal - f) * (act ? .8 : .25); draw(t);
     })(0);
   };
-  img.src = "beerus.webp";
+  img.src = "beerus-2.webp";
 })();
 
 // ---------- server ----------
