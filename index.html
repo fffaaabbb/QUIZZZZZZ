@@ -106,7 +106,8 @@ button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; border-radi
 .banner { display: inline-block; margin: 14px 0 4px; padding: 12px 26px; color: var(--teal); background: var(--glass); border: 2px solid var(--teal); border-radius: 99px; font-size: clamp(25px, 7.5vw, 42px); text-shadow: 0 0 6px rgba(0,255,240,.7); animation: pop .6s cubic-bezier(.2,1.7,.4,1), pulse 1.6s ease-in-out .6s infinite; }
 @keyframes pop { from { transform: scale(.4); opacity: 0; } }
 @keyframes pulse { 0%, 100% { box-shadow: 0 0 10px rgba(0,255,240,.6); } 50% { box-shadow: 0 0 26px rgba(0,255,240,.95), inset 0 0 18px rgba(0,255,240,.3); } }
-#ending { display: block; height: clamp(170px, 38vh, 340px); max-width: 90%; margin: 8px auto 4px; filter: drop-shadow(0 0 12px rgba(0,255,240,.4)); }
+.film { position: fixed; left: 0; top: 0; width: 2px; height: 2px; opacity: .01; pointer-events: none; }
+#ending { display: block; height: clamp(190px, 42vh, 380px); max-width: 90%; margin: 8px auto 4px; filter: drop-shadow(0 0 12px rgba(0,255,240,.4)); }
 @media (prefers-reduced-motion: reduce) { #sky, .btn > span, .banner { animation: none !important; } }
 </style>
 </head>
@@ -2640,23 +2641,49 @@ void main(){
   img.src = "beerus-3.webp";
 })();
 
-// Victory and defeat: his own two animations. Played once, then the end goes back and forth, so there is never a jump
+// Victory and defeat: two short films of Beerus. Each picture of the film holds the colours on top and the transparency below;
+// the graphics chip puts them together. The film plays once, then only its last part repeats. A still picture is the safety net.
 const ending = (() => {
-  const c = $("ending"), d = c.getContext("2d"), pics = {}; let turn = 0;
-  const KIND = { win: { file: "win.webp", cols: 10, n: 68, w: 241, h: 321, fps: 25, back: 55 }, lose: { file: "lose.webp", cols: 7, n: 35, w: 150, h: 311, fps: 8.4, back: 15 } };
-  const get = k => pics[k] || (pics[k] = new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => { delete pics[k]; ok(null); }; i.src = KIND[k].file; }));
+  const c = $("ending"), films = {}, INFO = { win: {"w": 372, "h": 514, "loop": 3.088}, lose: {"w": 314, "h": 546, "loop": 3.838} }; let turn = 0, gl = null, now = null, on = "";
+  const probe = document.createElement("video"), apple = /Apple/.test(navigator.vendor), webm = probe.canPlayType('video/webm; codecs="vp9"'), mp4 = probe.canPlayType('video/mp4; codecs="avc1.640028"');
+  const type = mp4 && (apple || !webm) ? "mp4" : webm ? "webm" : "";
+  const get = k => films[k] || (films[k] = (async () => {
+    if (!type) return null;
+    try {
+      const r = await fetch(k + "." + type); if (!r.ok) throw 0;
+      const v = document.createElement("video"); v.muted = v.playsInline = true; v.setAttribute("muted", ""); v.setAttribute("playsinline", ""); v.preload = "auto"; v.className = "film";
+      v.src = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: "video/" + type })); document.body.append(v); v.load();
+      v.onended = () => { v.currentTime = INFO[k].loop; v.play().catch(() => {}); };
+      // Some phones only let a film start if the finger has started it once before
+      addEventListener("pointerup", () => { if (now !== v) v.play().then(() => { if (now !== v) { v.pause(); v.currentTime = 0; } }).catch(() => {}); }, { once: true });
+      return v;
+    } catch { delete films[k]; return null; }
+  })());
+  function setup() {
+    if (gl) return gl; gl = c.getContext("webgl", { premultipliedAlpha: true, antialias: false }); if (!gl) return null;
+    const pr = gl.createProgram(), sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); gl.attachShader(pr, o); };
+    sh(gl.VERTEX_SHADER, "attribute vec2 a;varying vec2 u;void main(){u=vec2(a.x+1.,1.-a.y)*.5;gl_Position=vec4(a,0.,1.);}");
+    sh(gl.FRAGMENT_SHADER, "precision highp float;varying vec2 u;uniform sampler2D S;uniform float H;void main(){float y=clamp(u.y,1.5/H,1.-1.5/H)*.5;float a=smoothstep(.05,.95,texture2D(S,vec2(u.x,y+.5)).g);gl_FragColor=vec4(texture2D(S,vec2(u.x,y)).rgb*a,a);}");
+    gl.bindAttribLocation(pr, 0, "a"); gl.linkProgram(pr); gl.useProgram(pr); gl.H = gl.getUniformLocation(pr, "H");
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); for (const [k, v] of [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return gl;
+  }
   return {
-    ready() { get("win"); get("lose"); },
+    ready() { if (!calm) { get("win"); get("lose"); } },
     async play(kind) {
-      const me = ++turn, K = KIND[kind]; c.width = K.w; c.height = K.h; const img = await get(kind); if (!img || me !== turn) return;
-      const cell = (n, a) => { d.globalAlpha = a; d.drawImage(img, n % K.cols * K.w, Math.floor(n / K.cols) * K.h, K.w, K.h, 0, 0, K.w, K.h); };
-      const last = K.n - 1, soft = K.fps < 12; let t0 = 0, shown = -1;
-      if (calm) return cell(last, 1);
-      (function loop(ms) {
-        if (me !== turn || screen !== "s-end") return; requestAnimationFrame(loop); if (!ms) return; if (!t0) t0 = ms;
-        let f = (ms - t0) / 1000 * K.fps; if (f > last) { const L = last - K.back, m = (f - last) % (2 * L); f = m < L ? last - m : K.back + m - L; }
-        const n = Math.min(last, Math.floor(f)); if (!soft && n === shown) return; shown = n; d.clearRect(0, 0, K.w, K.h); cell(n, 1); if (soft && n < last) cell(n + 1, f - n);
-      })(0);
+      if (on === kind) return; on = kind; // late scores redraw the final screen: the film just goes on
+      const me = ++turn, K = INFO[kind], ok = !calm && setup(); let drawn = false; c.width = K.w; c.height = K.h; c.style.background = "";
+      const still = () => { if (me === turn && !drawn && screen === "s-end") c.style.background = `url(${kind}-still.webp) center / contain no-repeat`; };
+      if (!ok) { on = ""; return still(); } setTimeout(still, 2500);
+      const v = await get(kind); if (me !== turn) return; if (!v || screen !== "s-end") { on = ""; return v ? undefined : still(); }
+      now = v; v.currentTime = 0; v.play().catch(() => addEventListener("pointerup", () => { if (me === turn) v.play().catch(() => {}); }, { once: true }));
+      gl.viewport(0, 0, K.w, K.h); gl.uniform1f(gl.H, K.h); let seen = -1;
+      (function loop() {
+        if (me !== turn || screen !== "s-end") { if (me === turn) { on = ""; now = null; } if (now !== v) v.pause(); return; }
+        requestAnimationFrame(loop); if (v.readyState < 2 || v.currentTime === seen || v.paused && !v.ended && !drawn) return;
+        try { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v); gl.drawArrays(gl.TRIANGLES, 0, 3); seen = v.currentTime; if (!drawn) { drawn = true; c.style.background = ""; } } catch {}
+      })();
     },
   };
 })();
