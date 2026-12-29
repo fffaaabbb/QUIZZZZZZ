@@ -2539,7 +2539,6 @@ const fx = (() => {
     for (const g of glows) {
       if (g.t < 0) continue; const u = g.t / g.life, out = 1 - (1 - u) ** 3;
       if (g.kind === "halo") light(g.x, g.y, g.r * (.35 + .65 * out), Math.min(1, 1.5 * (1 - u) ** 1.3));
-      else if (g.kind === "ring") { const q = g.r * out; for (const [d, a] of [[22, .10], [12, .16], [5, .4], [1.8, .9]]) { p.globalAlpha = a * (1 - u) ** 1.3; p.strokeStyle = d < 2 ? "#e8fffd" : "#00fff0"; p.lineWidth = d; p.beginPath(); p.arc(g.x, g.y, q, 0, 7); p.stroke(); } }
       else light(g.x + Math.sin(g.t * 3 + g.s) * 9 + g.vx * out, g.y - g.vy * out, g.r * (.8 + .2 * Math.sin(g.t * 9 + g.s)), Math.min(1, g.t * 9) * (1 - u) ** 1.4);
     }
     p.globalAlpha = 1; p.globalCompositeOperation = "source-over";
@@ -2548,16 +2547,14 @@ const fx = (() => {
   const lamp = document.createElement("canvas"); lamp.width = lamp.height = 128;
   { const l = lamp.getContext("2d"), g = l.createRadialGradient(64, 64, 0, 64, 64, 64); for (const [o, c] of [[0, "rgba(255,255,255,1)"], [.12, "rgba(200,255,251,.85)"], [.32, "rgba(0,255,240,.42)"], [.62, "rgba(60,150,255,.13)"], [1, "rgba(90,80,255,0)"]]) g.addColorStop(o, c); l.fillStyle = g; l.fillRect(0, 0, 128, 128); }
   const light = (x, y, r, a) => { p.globalAlpha = a; p.drawImage(lamp, x - r, y - r, r * 2, r * 2); };
-  const STYLE = new URLSearchParams(location.search).get("glow") || "1"; // 1 halo, 2 ring of light, 3 fireflies
   requestAnimationFrame(frame);
   const COL = { teal: ["#00fff0", "#7ffcff", "#ffffff", "#9a7bff"], gold: ["#ffd36b", "#fff3c4", "#47ff91", "#00fff0"], red: ["#ff596c", "#ff9aa6"] };
   return {
     warp(v = 1) { if (!calm) warp = v; },
     glow(x, y, k = 1) {
       if (calm) return;
-      glows.push({ kind: "halo", x, y, r: (STYLE === "1" ? 150 : 70) * k, t: 0, life: STYLE === "1" ? .75 : .45 });
-      if (STYLE === "2") for (let i = 0; i < 2; i++) glows.push({ kind: "ring", x, y, r: (105 - i * 35) * k, t: -i * .12, life: .75 });
-      if (STYLE === "3") for (let i = 0; i < 12; i++) glows.push({ kind: "fly", x: x + (Math.random() - .5) * 44, y: y + (Math.random() - .5) * 30, vx: (Math.random() - .5) * 110 * k, vy: (30 + Math.random() * 100) * k, r: 7 + Math.random() * 12, s: Math.random() * 7, t: -Math.random() * .12, life: .9 + Math.random() * .7 });
+      glows.push({ kind: "halo", x, y, r: 70 * k, t: 0, life: .45 });
+      for (let i = 0; i < 12; i++) glows.push({ kind: "fly", x: x + (Math.random() - .5) * 44, y: y + (Math.random() - .5) * 30, vx: (Math.random() - .5) * 110 * k, vy: (30 + Math.random() * 100) * k, r: 7 + Math.random() * 12, s: Math.random() * 7, t: -Math.random() * .12, life: .9 + Math.random() * .7 });
     },
     burst(x, y, n = 34, col = "teal", power = 420, wait = 0) {
       if (calm) return; const c = COL[col];
@@ -2585,7 +2582,7 @@ function playSound(k) {
 const sound = { tap: () => playSound("tap"), yes: () => playSound("yes"), no: () => playSound("no"), go: () => playSound("yes") };
 const buzz = v => { try { navigator.vibrate && navigator.vibrate(v); } catch {} };
 
-// Buttons lean towards the finger while held; the answer cards stay flat and only sink a little. A soft light follows every touch
+// Buttons lean towards the finger while held; the answer cards stay flat and only sink a little. Every touch frees a few fireflies
 const lean = (el, target, e, deg, z) => { const r = el.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width - .5) * 2, y = ((e.clientY - r.top) / r.height - .5) * 2; target.style.transform = `translateZ(${z}px) rotateX(${(-y * deg).toFixed(1)}deg) rotateY(${(x * deg).toFixed(1)}deg)`; };
 let held = null;
 const drop = () => { if (held) { held.t.style.transform = ""; held.el.classList.remove("down"); held = null; } };
